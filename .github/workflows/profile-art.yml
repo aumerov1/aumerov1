@@ -1,0 +1,70 @@
+name: profile-art
+
+on:
+  schedule:
+    - cron: "41 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: profile-art
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REMOTE: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+    steps:
+      # Seed dist/ with yesterday's images so a failing generator keeps its old picture.
+      - name: Load previous output
+        run: |
+          mkdir -p dist
+          if git clone --quiet --depth 1 --branch output "$REMOTE" prev; then
+            cp prev/*.svg dist/ 2>/dev/null || true
+          fi
+
+      - name: Pac-Man
+        uses: abozanona/pacman-contribution-graph@main
+        continue-on-error: true
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          games: pacman
+
+      - name: Snake
+        uses: Platane/snk/svg-only@v3
+        continue-on-error: true
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            dist/github-snake.svg
+            dist/github-snake-dark.svg?palette=github-dark
+
+      - name: 3D contributions
+        uses: yoshi389111/github-profile-3d-contrib@latest
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          USERNAME: ${{ github.repository_owner }}
+
+      # Single-commit orphan branch keeps the repo from growing with daily SVGs.
+      - name: Publish to output branch
+        run: |
+          if [ -d profile-3d-contrib ]; then cp profile-3d-contrib/*.svg dist/; fi
+          cd dist
+          git init --quiet -b output
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Update profile art"
+          git push --quiet --force "$REMOTE" output
+
+      # Public repos disable schedules after 60 idle days; re-enabling resets the clock.
+      - name: Keep schedule alive
+        continue-on-error: true
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/profile-art.yml/enable"
