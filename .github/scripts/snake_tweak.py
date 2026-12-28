@@ -10,12 +10,13 @@ KEYFRAMES = re.compile(r"@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}")
 SELECTOR = re.compile(r"(?<=[{}])([\d.%,]+)\{")
 CELL_RECT = re.compile(r'<rect class="c[^"]*" x="([\d.]+)" y="([\d.]+)"')
 TRANSLATE = re.compile(r"translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
-VIEWBOX = re.compile(r'viewBox="[^"]*" width="[^"]*" height="[^"]*"')
+VIEWBOX = re.compile(r'viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)" width="[^"]*" height="[^"]*"')
 
 
 def clamp_to_grid(svg: str) -> str:
     cells = [(float(x), float(y)) for x, y in CELL_RECT.findall(svg)]
-    if not cells or not VIEWBOX.search(svg):
+    viewbox = VIEWBOX.search(svg)
+    if not cells or not viewbox:
         raise SystemExit("unrecognised snk SVG layout")
     # translate(0,0) puts the snake on the top-left cell.
     max_x = max(x for x, _ in cells) - min(x for x, _ in cells)
@@ -26,7 +27,9 @@ def clamp_to_grid(svg: str) -> str:
         y = min(max(float(m[2]), 0), max_y)
         return f"translate({x:g}px,{y:g}px)"
 
-    width, height = max_x + CELL, max_y + CELL
+    # Trim the off-grid margins above and beside the grid, but keep the progress bar below it.
+    width = max_x + CELL
+    height = float(viewbox[2]) + float(viewbox[4])
     svg = TRANSLATE.sub(clamp, svg)
     return VIEWBOX.sub(f'viewBox="0 0 {width:g} {height:g}" width="{width:g}" height="{height:g}"', svg, count=1)
 
