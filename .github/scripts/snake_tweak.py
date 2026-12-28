@@ -1,12 +1,34 @@
-"""Add a still pause at the start of every loop of a Platane/snk SVG."""
+"""Post-process a Platane/snk SVG: keep the snake on the grid and pause before every loop."""
 
 import re
 import sys
 from pathlib import Path
 
+CELL = 16
 DURATION = re.compile(r"(\d+)ms")
 KEYFRAMES = re.compile(r"@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}")
 SELECTOR = re.compile(r"(?<=[{}])([\d.%,]+)\{")
+CELL_RECT = re.compile(r'<rect class="c[^"]*" x="([\d.]+)" y="([\d.]+)"')
+TRANSLATE = re.compile(r"translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
+VIEWBOX = re.compile(r'viewBox="[^"]*" width="[^"]*" height="[^"]*"')
+
+
+def clamp_to_grid(svg: str) -> str:
+    cells = [(float(x), float(y)) for x, y in CELL_RECT.findall(svg)]
+    if not cells or not VIEWBOX.search(svg):
+        raise SystemExit("unrecognised snk SVG layout")
+    # translate(0,0) puts the snake on the top-left cell.
+    max_x = max(x for x, _ in cells) - min(x for x, _ in cells)
+    max_y = max(y for _, y in cells) - min(y for _, y in cells)
+
+    def clamp(m: re.Match) -> str:
+        x = min(max(float(m[1]), 0), max_x)
+        y = min(max(float(m[2]), 0), max_y)
+        return f"translate({x:g}px,{y:g}px)"
+
+    width, height = max_x + CELL, max_y + CELL
+    svg = TRANSLATE.sub(clamp, svg)
+    return VIEWBOX.sub(f'viewBox="0 0 {width:g} {height:g}" width="{width:g}" height="{height:g}"', svg, count=1)
 
 
 def add_pause(svg: str, pause_ms: int) -> str:
@@ -34,4 +56,4 @@ def add_pause(svg: str, pause_ms: int) -> str:
 if __name__ == "__main__":
     pause = int(sys.argv[1])
     for path in map(Path, sys.argv[2:]):
-        path.write_text(add_pause(path.read_text(), pause))
+        path.write_text(add_pause(clamp_to_grid(path.read_text()), pause))

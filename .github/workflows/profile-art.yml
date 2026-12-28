@@ -41,11 +41,11 @@ jobs:
             dist/github-snake.svg
             dist/github-snake-dark.svg?palette=github-dark
 
-      # Only on fresh output; yesterday's copy already has its pause.
-      - name: Pause snake between loops
+      # Only on fresh output; yesterday's copy is already tweaked.
+      - name: Keep snake on the grid and pause between loops
         if: steps.snake.outcome == 'success'
         continue-on-error: true
-        run: python3 .github/scripts/snake_pause.py 4000 dist/github-snake.svg dist/github-snake-dark.svg
+        run: python3 .github/scripts/snake_tweak.py 2500 dist/github-snake.svg dist/github-snake-dark.svg
 
       # Single-commit orphan branch keeps the repo from growing with daily SVGs.
       - name: Publish to output branch
