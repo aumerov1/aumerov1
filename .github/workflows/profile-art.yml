@@ -21,22 +21,18 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REMOTE: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
     steps:
+      - uses: actions/checkout@v5
+
       # Seed dist/ with yesterday's images so a failing generator keeps its old picture.
       - name: Load previous output
         run: |
           mkdir -p dist
           if git clone --quiet --depth 1 --branch output "$REMOTE" prev; then
-            cp prev/*.svg dist/ 2>/dev/null || true
+            cp prev/github-snake*.svg dist/ 2>/dev/null || true
           fi
 
-      - name: Pac-Man
-        uses: abozanona/pacman-contribution-graph@main
-        continue-on-error: true
-        with:
-          github_user_name: ${{ github.repository_owner }}
-          games: pacman
-
       - name: Snake
+        id: snake
         uses: Platane/snk/svg-only@v3
         continue-on-error: true
         with:
@@ -45,17 +41,15 @@ jobs:
             dist/github-snake.svg
             dist/github-snake-dark.svg?palette=github-dark
 
-      - name: 3D contributions
-        uses: yoshi389111/github-profile-3d-contrib@latest
+      # Only on fresh output; yesterday's copy already has its pause.
+      - name: Pause snake between loops
+        if: steps.snake.outcome == 'success'
         continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          USERNAME: ${{ github.repository_owner }}
+        run: python3 .github/scripts/snake_pause.py 4000 dist/github-snake.svg dist/github-snake-dark.svg
 
       # Single-commit orphan branch keeps the repo from growing with daily SVGs.
       - name: Publish to output branch
         run: |
-          if [ -d profile-3d-contrib ]; then cp profile-3d-contrib/*.svg dist/; fi
           cd dist
           git init --quiet -b output
           git add -A
